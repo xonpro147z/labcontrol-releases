@@ -1,0 +1,30 @@
+
+name: Test Private Source Access
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout private LabControl source
+        uses: actions/checkout@v4
+        with:
+          repository: xonpro147z/labcontrol-2
+          ref: fix/labcontrol-3.8.2
+          token: ${{ secrets.SOURCE_READ_TOKEN }}
+          path: source
+          persist-credentials: false
+
+      - name: Verify source access
+        working-directory: source
+        run: |
+          echo "Private source access successful!"
+          git log -1 --oneline
+          test -f console/package.json
+          node -p "require('./console/package.json').version"
