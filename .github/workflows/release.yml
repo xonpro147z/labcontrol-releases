@@ -1,0 +1,151 @@
+name: Phát hành LabControl
+
+# Build từ mã nguồn riêng tư (repo labcontrol-2) rồi phát hành tại repo công khai này.
+# Chạy: Actions › Phát hành LabControl › Run workflow › nhập tag đã đẩy lên labcontrol-2 (vd v3.8.2).
+# Cần secret SOURCE_READ_TOKEN: token chỉ có quyền ĐỌC (Contents: Read) repo labcontrol-2.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag phát hành trong labcontrol-2, vd v3.8.2"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, exe: labcontrol-agent.exe, script: '*.cmd', name: labcontrol-agent-windows-x64 }
+          - { os: ubuntu-22.04, exe: labcontrol-agent, script: '*.sh', name: labcontrol-agent-linux-x64 }
+          - { os: ubuntu-22.04-arm, exe: labcontrol-agent, script: '*.sh', name: labcontrol-agent-linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: xonpro147z/labcontrol-2
+          ref: ${{ inputs.tag }}
+          token: ${{ secrets.SOURCE_READ_TOKEN }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "agent\ncrates/lc-core" }
+      - name: Thư viện hệ thống (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libxcb1-dev libgl1-mesa-dev
+      - name: Kiểm thử và build Agent
+        shell: bash
+        run: |
+          (cd crates/lc-core && cargo test --release)
+          cd agent && cargo test --release && cargo build --release
+      - name: Gom file (Agent + script cài nằm chung một thư mục)
+        shell: bash
+        run: |
+          mkdir dist
+          cp agent/target/release/${{ matrix.exe }} deploy/agent/${{ matrix.script }} LICENSE dist/
+          cp docs/HUONG-DAN.md dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.name }}", path: dist/* }
+
+  console:
+    # bộ cài máy giáo viên mang theo Agent (Windows + Linux) để cập nhật máy học sinh từ xa
+    needs: [agent]
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, name: labcontrol-console-windows }
+          - { os: ubuntu-22.04, name: labcontrol-console-linux }
+          - { os: ubuntu-22.04-arm, name: labcontrol-console-linux-arm64, args: "--bundles deb,appimage" }
+          # bản Mac chạy được cả chip Apple (M1…) lẫn Intel
+          - { os: macos-latest, name: labcontrol-console-macos, args: "--target universal-apple-darwin --bundles app,dmg" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: xonpro147z/labcontrol-2
+          ref: ${{ inputs.tag }}
+          token: ${{ secrets.SOURCE_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: console/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: console/src-tauri }
+      - name: Thư viện hệ thống (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+      - uses: actions/download-artifact@v4
+        with: { name: labcontrol-agent-windows-x64, path: console/src-tauri/resources/agent/windows }
+      - uses: actions/download-artifact@v4
+        with: { name: labcontrol-agent-linux-x64, path: console/src-tauri/resources/agent/linux }
+      - uses: actions/download-artifact@v4
+        with: { name: labcontrol-agent-linux-arm64, path: console/src-tauri/resources/agent/linux-arm64 }
+      - name: Cài và build giao diện
+        working-directory: console
+        run: npm ci && npm run build
+      - name: Kiểm thử Console (Rust)
+        working-directory: console/src-tauri
+        run: cargo test --locked
+      - name: Build Console
+        working-directory: console
+        run: npx tauri build ${{ matrix.args }}
+      - name: Gom file
+        shell: bash
+        run: |
+          mkdir dist
+          find console/src-tauri/target -path '*/release/bundle/*' \( -name '*-setup.exe' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' \) -exec cp {} dist/ \;
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            compgen -G 'dist/*-setup.exe' >/dev/null
+            cp deploy/console/mo-tuong-lua-may-giao-vien.cmd dist/
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            compgen -G 'dist/*.deb' >/dev/null
+            compgen -G 'dist/*.AppImage' >/dev/null
+            if [ "$(uname -m)" = "aarch64" ]; then
+              for p in dist/*.deb; do test "$(dpkg-deb -f "$p" Architecture)" = arm64; done
+            fi
+          else
+            compgen -G 'dist/*.dmg' >/dev/null
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.name }}", path: dist/* }
+
+  release:
+    needs: [agent, console]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: Gom file phát hành
+        run: |
+          mkdir out
+          cp artifacts/labcontrol-console-windows/* artifacts/labcontrol-console-linux/* artifacts/labcontrol-console-linux-arm64/* artifacts/labcontrol-console-macos/* out/
+          (cd artifacts/labcontrol-agent-windows-x64 && zip -qr ../../out/labcontrol-agent-windows-x64.zip .)
+          (cd artifacts/labcontrol-agent-linux-x64 && chmod +x labcontrol-agent install-agent-linux.sh && tar czf ../../out/labcontrol-agent-linux-x64.tar.gz .)
+          (cd artifacts/labcontrol-agent-linux-arm64 && chmod +x labcontrol-agent install-agent-linux.sh && tar czf ../../out/labcontrol-agent-linux-arm64.tar.gz .)
+          (cd out && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/checkout@v4
+        with:
+          repository: xonpro147z/labcontrol-2
+          ref: ${{ inputs.tag }}
+          token: ${{ secrets.SOURCE_READ_TOKEN }}
+          persist-credentials: false
+          path: src
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      - name: Ghi chú phát hành (lấy từ CHANGELOG, không đưa mã nguồn lên)
+        run: |
+          v="${TAG#v}"
+          awk -v v="$v" '/^## \[/{p = index($0, "[" v "]") > 0; next} p' src/CHANGELOG.md > notes.md
+          printf '\n---\nLabControl – phần mềm miễn phí © Ngô Văn Hưng. Liên hệ: hngo0131@gmail.com\n' >> notes.md
+          rm -rf src
+        env: { TAG: "${{ inputs.tag }}" }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: LabControl ${{ inputs.tag }}
+          body_path: notes.md
+          files: out/*

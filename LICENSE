@@ -1,0 +1,27 @@
+LabControl – Giấy phép sử dụng phần mềm (phần mềm miễn phí, mã nguồn đóng)
+Bản quyền © 2026 Ngô Văn Hưng. Mọi quyền được bảo lưu.
+Liên hệ: hngo0131@gmail.com
+
+Áp dụng cho LabControl từ phiên bản 3.8.2 trở về sau. Các phiên bản đến 3.8.1 đã phát hành theo
+GNU AGPL-3.0-or-later và vẫn theo giấy phép đó.
+
+1. Được phép
+   Bạn được tải về, cài đặt và sử dụng LabControl miễn phí, trên số máy không giới hạn, cho mục đích
+   cá nhân, giảng dạy, trường học và tổ chức. Bạn được chia sẻ nguyên vẹn file cài đặt chính thức
+   (không sửa đổi) cho người khác, miễn phí.
+
+2. Không được phép
+   a) Dịch ngược, giải mã, tháo rời hoặc tìm cách lấy mã nguồn của phần mềm, trừ khi luật áp dụng cho phép.
+   b) Sửa đổi, tạo sản phẩm phái sinh, gỡ bỏ thông tin tác giả hay bản quyền.
+   c) Bán, cho thuê, thu phí phân phối phần mềm hoặc đóng gói lại dưới tên khác.
+
+3. Không bảo đảm
+   Phần mềm được cung cấp "nguyên trạng", không kèm bất kỳ bảo đảm nào. Tác giả không chịu trách nhiệm
+   về thiệt hại phát sinh từ việc sử dụng phần mềm, trong phạm vi luật cho phép.
+
+4. Thư viện bên thứ ba
+   Phần mềm dùng các thư viện mã nguồn mở theo giấy phép riêng của chúng (MIT, Apache-2.0, BSD, MPL-2.0...);
+   xem THIRD-PARTY.md. Giấy phép này không giới hạn quyền của bạn đối với các thư viện đó.
+
+5. Chấm dứt
+   Quyền sử dụng tự chấm dứt nếu bạn vi phạm giấy phép này.
